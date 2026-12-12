@@ -142,6 +142,7 @@ h1{display:flex;align-items:center;gap:10px;font-size:1.25rem;background:none;-w
 .cb.on{border-color:#10b98180;box-shadow:0 0 30px -16px #10b981}
 .acts .ok{background:#10b9812e;border-color:#10b98170;color:#34d399}
 .acts .ok{flex-basis:100%;background:linear-gradient(135deg,#10b981,#059669);color:#fff;border:0;font-size:.95rem;padding:11px;box-shadow:0 8px 18px -8px #10b981aa}
+.toast{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom,0px));left:16px;right:16px;margin:auto;max-width:440px;background:#111a2e;border:1px solid #10b98170;color:#e6edf7;padding:12px 14px;border-radius:12px;z-index:50;text-align:center;display:none;font-size:.9rem}.toast.bad{border-color:#ef4444;color:#fca5a5}
 </style>
 </head>
 <body>
@@ -161,10 +162,24 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"
 const money=n=>n.toLocaleString("ar-EG");
 const mny=n=>money(n)+' <small class="cur">ر.س</small>';
 function showErr(m){const e=$("#formE");if(e){e.textContent="تعذّر الاتصال بالجدول";return}$("#app").innerHTML='<p class="empty">تعذّر الاتصال بالجدول<br><small dir="ltr">'+esc(m||"")+'</small></p>'}
-async function load(){try{const d=await (await fetch(API)).json();if(d.ok){list=d.students;logs=d.log||[];mode=d.mode==="on";render()}else showErr(JSON.stringify(d))}catch(e){showErr(e.message)}}
-async function api(body){busy++;try{const d=await (await fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body)})).json();if(d.ok){list=d.students;logs=d.log||[];mode=d.mode==="on"}}catch(e){showErr(e.message)}busy--;render()}
+function toast(m,bad){let t=$("#toast");if(!t){t=document.createElement("div");t.id="toast";document.body.appendChild(t)}t.textContent=m;t.className="toast "+(bad?"bad":"");t.style.display="block";clearTimeout(t._h);t._h=setTimeout(()=>t.style.display="none",bad?7000:2000)}
+function apply(d){
+ list=d.students;logs=d.log||[];
+ if(d.mode!==undefined){mode=d.mode==="on";try{localStorage.setItem("mode",mode?"1":"0")}catch(e){}}
+ else if(!window._warned){window._warned=1;toast("كود Google غير محدّث: لن يُحفظ وضع التقفيل. حدّث النشر (New version)",true)}
+}
+async function load(){try{const d=await (await fetch(API)).json();if(d.ok){apply(d);render()}else{list.length?toast("رفض الخادم: "+(d.error||""),true):showErr(d.error)}}catch(e){list.length?toast("تعذّر تحديث البيانات",true):showErr(e.message)}}
+async function api(body){
+ busy++;
+ try{
+  const d=await (await fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body)})).json();
+  if(d.ok)apply(d);else{toast("رفض الخادم العملية: "+(d.error||""),true);busy--;await load();busy++}
+ }catch(e){toast("تعذّر الحفظ في الجدول: "+e.message,true);busy--;await load();busy++}
+ busy--;render();
+}
 const today=()=>new Date().toLocaleDateString("en-CA");
 function init(){
+ try{mode=localStorage.getItem("mode")==="1"}catch(e){}
  if(!API){$("#app").innerHTML='<p class="empty">ضع رابط Web App في المتغير API داخل الملف</p>';return}
  load();
  setInterval(()=>{if(!busy&&!document.hidden&&!$("#pin").classList.contains("show")&&!$("#dlg").classList.contains("show")&&!$("#lk")&&!$("#nm")?.value&&!$("#pr")?.value)load()},15000);
@@ -239,7 +254,7 @@ function newMonth(){
  openDlg(`<h3 style="margin-top:0">بدء شهر جديد</h3><p class="meta" style="line-height:1.8">سيتم تصفير حصص كل المؤجلين، وإزالة علامات التقفيل، وإيقاف وضع التقفيل. المقدمون لا يتأثرون.</p>${n?`<p class="err" style="min-height:0">⚠️ لم يُقفل بعد: ${money(n)} طالب مؤجل</p>`:""}<div class="seg"><button class="danger" id="nmGo">متابعة</button><button class="ghost" onclick="closeDlg()">إلغاء</button></div>`);
  $("#nmGo").onclick=()=>{closeDlg();ask("بدء شهر جديد: أدخل كلمة السر",()=>{
   list.filter(x=>x.type==="post").forEach(x=>{x.used=0;x.last="";x.closed="";logs.push({s:x.id,d:today(),t:nowT(),v:0,k:"R"})});
-  mode=false;render();api({action:"newMonth",day:today(),time:nowT()})},NM_PIN)};
+  mode=false;try{localStorage.setItem("mode","0")}catch(e){}render();api({action:"newMonth",day:today(),time:nowT()})},NM_PIN)};
 }
 function alertBox(m){const e=$("#formE");if(e)e.textContent=m}
 const sorted=()=>[...list].sort((a,b)=>a.name.localeCompare(b.name,"ar"));
@@ -277,10 +292,10 @@ function mgr(){
   if(type==="pre"&&!(cnt>0))return alertBox("أدخل عدد الحصص");
   api({action:"add",student:{id:"s"+Date.now(),name,price,type,total:type==="pre"?cnt:0}});
  };
- $("#cm").onclick=()=>{mode=!mode;render();api({action:"mode",on:mode})};
+ $("#cm").onclick=()=>{mode=!mode;try{localStorage.setItem("mode",mode?"1":"0")}catch(e){}render();api({action:"mode",on:mode})};
  if($("#nm2"))$("#nm2").onclick=newMonth;
- $("#rAll").onclick=()=>ask("تصفير كل حصص الطلاب المؤجلين",()=>api({action:"resetPost",day:today(),time:nowT()}));
- document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{const x=list.find(s=>s.id===b.dataset.r);ask("تصفير حصص "+x.name,()=>api({action:"reset",id:x.id,day:today(),time:nowT()}))});
+ $("#rAll").onclick=()=>ask("تصفير كل حصص الطلاب المؤجلين",()=>{list.filter(x=>x.type==="post").forEach(x=>{x.used=0;x.last="";logs.push({s:x.id,d:today(),t:nowT(),v:0,k:"R"})});render();api({action:"resetPost",day:today(),time:nowT()})});
+ document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{const x=list.find(s=>s.id===b.dataset.r);ask("تصفير حصص "+x.name,()=>{x.used=0;x.last="";logs.push({s:x.id,d:today(),t:nowT(),v:0,k:"R"});render();api({action:"reset",id:x.id,day:today(),time:nowT()})})});
 }
 let sf="all",sq="";
 function sup(){
