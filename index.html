@@ -168,11 +168,11 @@ function apply(d){
  if(d.mode!==undefined){mode=d.mode==="on";try{localStorage.setItem("mode",mode?"1":"0")}catch(e){}}
  else if(!window._warned){window._warned=1;toast("كود Google غير محدّث: لن يُحفظ وضع التقفيل. حدّث النشر (New version)",true)}
 }
-async function load(){try{const d=await (await fetch(API)).json();if(d.ok){apply(d);render()}else{list.length?toast("رفض الخادم: "+(d.error||""),true):showErr(d.error)}}catch(e){list.length?toast("تعذّر تحديث البيانات",true):showErr(e.message)}}
+async function load(){try{const d=await (await fetch(API+"?t="+Date.now(),{cache:"no-store"})).json();if(d.ok){apply(d);render()}else{list.length?toast("رفض الخادم: "+(d.error||""),true):showErr(d.error)}}catch(e){list.length?toast("تعذّر تحديث البيانات",true):showErr(e.message)}}
 async function api(body){
  busy++;
  try{
-  const d=await (await fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body)})).json();
+  const d=await (await fetch(API+"?p="+encodeURIComponent(JSON.stringify(body))+"&t="+Date.now(),{cache:"no-store"})).json();
   if(d.ok)apply(d);else{toast("رفض الخادم العملية: "+(d.error||""),true);busy--;await load();busy++}
  }catch(e){toast("تعذّر الحفظ في الجدول: "+e.message,true);busy--;await load();busy++}
  busy--;render();
