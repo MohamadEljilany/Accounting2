@@ -168,13 +168,29 @@ function apply(d){
  if(d.mode!==undefined){mode=d.mode==="on";try{localStorage.setItem("mode",mode?"1":"0")}catch(e){}}
  else if(!window._warned){window._warned=1;toast("كود Google غير محدّث: لن يُحفظ وضع التقفيل. حدّث النشر (New version)",true)}
 }
-async function load(){try{const d=await (await fetch(API+"?t="+Date.now(),{cache:"no-store"})).json();if(d.ok){apply(d);render()}else{list.length?toast("رفض الخادم: "+(d.error||""),true):showErr(d.error)}}catch(e){list.length?toast("تعذّر تحديث البيانات",true):showErr(e.message)}}
+async function load(){try{const d=await (await fetch(API+"?t="+Date.now())).json();if(d.ok){apply(d);render()}else{list.length?toast("رفض الخادم: "+(d.error||""),true):showErr(d.error)}}catch(e){list.length?toast("تعذّر تحديث البيانات",true):showErr(e.message)}}
+function verify(b,d){const x=d.students.find(s=>s.id===b.id);
+ switch(b.action){
+  case "close":return !!(x&&x.closed);
+  case "unclose":return !!(x&&!x.closed);
+  case "mode":return d.mode===(b.on?"on":"off");
+  case "reset":return !!(x&&x.used===0);
+  case "delete":return !x;
+  case "add":return d.students.some(s=>s.id===b.student.id);
+  case "update":return !!(x&&x.name===b.name);
+  case "newMonth":case "resetPost":return d.students.filter(s=>s.type==="post").every(s=>s.used===0);
+  default:return true}}
 async function api(body){
  busy++;
  try{
-  const d=await (await fetch(API+"?p="+encodeURIComponent(JSON.stringify(body))+"&t="+Date.now(),{cache:"no-store"})).json();
-  if(d.ok)apply(d);else{toast("رفض الخادم العملية: "+(d.error||""),true);busy--;await load();busy++}
- }catch(e){toast("تعذّر الحفظ في الجدول: "+e.message,true);busy--;await load();busy++}
+  const d=await (await fetch(API+"?p="+encodeURIComponent(JSON.stringify(body))+"&t="+Date.now())).json();
+  if(d.ok)apply(d);else{toast("رفض الخادم العملية: "+(d.error||""),true);await load()}
+ }catch(e){
+  await new Promise(r=>setTimeout(r,1500));
+  let ok=false;
+  try{const d=await (await fetch(API+"?t="+Date.now())).json();if(d.ok){apply(d);ok=verify(body,d)}}catch(e2){}
+  if(!ok)toast("تعذّر الحفظ في الجدول: "+e.message,true);
+ }
  busy--;render();
 }
 const today=()=>new Date().toLocaleDateString("en-CA");
